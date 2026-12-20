@@ -1,0 +1,16 @@
+---
+import MarksPanel from "@components/MarksPanel.svelte";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+---
+
+<MainGridLayout title="标记">
+	<MarksPanel client:only="svelte"></MarksPanel>
+</MainGridLayout>
+
+<style is:global>
+	/* 主题给主容器设了 overflow:hidden，会把页签条的 sticky 废掉（变成相对它不滚动的容器）。
+	   换成 clip：同样是裁剪，但不建立滚动容器，sticky 才能贴着视口。只在本页生效。 */
+	#swup-container:has(.marks-card) {
+		overflow: clip;
+	}
+</style>
