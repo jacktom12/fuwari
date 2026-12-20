@@ -1,0 +1,15 @@
+/* 自定义正文字体：霞鹜文楷（Web 子集版）
+ * 原始 TTF 18.45MB，已用 scripts/subset-font.py 裁到只含本站字符（约 0.85MB）。
+ * 换字体/文章出现新字时执行：python scripts/subset-font.py（publish 时也会自动跑一次）
+ */
+@font-face {
+  font-family: 'lxgw';
+  src: url('/fonts/lxgw-subset.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+body {
+  font-family: 'lxgw', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}

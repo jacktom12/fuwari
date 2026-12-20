@@ -10,9 +10,11 @@ async function getRawSortedPosts() {
 	});
 
 	const sorted = allBlogPosts.sort((a, b) => {
-		const dateA = new Date(a.data.published);
-		const dateB = new Date(b.data.published);
-		return dateA > dateB ? -1 : 1;
+		const dateA = new Date(a.data.published).getTime();
+		const dateB = new Date(b.data.published).getTime();
+		if (dateB !== dateA) return dateB - dateA;
+		// 同一天发布的文章：按标题拼音/字典序稳定排序，避免顺序随机
+		return a.slug.localeCompare(b.slug);
 	});
 	return sorted;
 }

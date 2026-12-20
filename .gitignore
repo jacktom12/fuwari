@@ -29,3 +29,29 @@ yarn.lock
 # ide
 .idea
 *.iml
+
+# 临时目录 / 草稿
+tmp/
+*.tmp
+
+# 本地凭据（绝不入库）
+github密钥.txt
+github-key.txt
+fordoubaocloudflaretoken.txt
+*密钥*.txt
+*.token.txt
+
+# 本地 AI/agent 脚手架，与站点无关
+.agents/
+.claude/
+.clawhub/
+skills/
+skills-lock.json
+AGENTS.md
+SOUL.md
+IDENTITY.md
+USER.md
+HEARTBEAT.md*
+openclaw-workspace-state*
+body.txt
+tmpshot-*.png

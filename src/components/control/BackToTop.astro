@@ -4,42 +4,55 @@ import { Icon } from "astro-icon/components";
 
 <!-- There can't be a filter on parent element, or it will break `fixed` -->
 <div class="back-to-top-wrapper hidden lg:block">
-    <div id="back-to-top-btn" class="back-to-top-btn hide flex items-center rounded-2xl overflow-hidden transition" onclick="backToTop()">
-        <button aria-label="Back to Top" class="btn-card h-[3.75rem] w-[3.75rem]">
-            <Icon name="material-symbols:keyboard-arrow-up-rounded" class="mx-auto"></Icon>
+    <div id="back-to-top-btn" class="back-to-top-btn hide" onclick="backToTop()">
+        <button aria-label="Back to Top" title="回到顶部" class="back-to-top-icon">
+            <Icon name="fluent-emoji-high-contrast:top-arrow"></Icon>
         </button>
     </div>
 </div>
 
 <style lang="stylus">
 .back-to-top-wrapper
-    width: 3.75rem
-    height: 3.75rem
+    width: 3rem
+    height: 3rem
     position: absolute
     right: 0
     top: 0
     pointer-events: none
 
 .back-to-top-btn
-    color: var(--primary)
-    font-size: 2.25rem
-    font-weight: bold
-    border: none
     position: fixed
-    bottom: 10rem
+    right: 1rem
+    bottom: 9rem
+    background: transparent
+    border: none
     opacity: 1
     cursor: pointer
-    transform: translateX(5rem)
     pointer-events: auto
-    i
-        font-size: 1.75rem
+    transition: opacity .2s ease, transform .2s ease
     &.hide
-        transform: translateX(5rem) scale(0.9)
         opacity: 0
+        transform: translateY(.75rem)
         pointer-events: none
     &:active
-      transform: translateX(5rem) scale(0.9)
+        transform: scale(.94)
 
+.back-to-top-icon
+    display: flex
+    align-items: center
+    justify-content: center
+    width: 2.75rem
+    height: 2.75rem
+    border-radius: 999px
+    background: transparent
+    color: var(--btn-content)
+    opacity: .5
+    transition: opacity .2s ease, color .2s ease, transform .2s ease
+    font-size: 1.9rem
+.back-to-top-btn:hover .back-to-top-icon
+    opacity: 1
+    color: var(--primary)
+    transform: translateY(-2px)
 </style>
 
 <script is:raw is:inline>

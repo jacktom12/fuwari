@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import sitemap from "@astrojs/sitemap";
 import svelte from "@astrojs/svelte";
 import tailwind from "@astrojs/tailwind";
@@ -24,9 +26,40 @@ import { remarkExcerpt } from "./src/plugins/remark-excerpt.js";
 import { remarkReadingTime } from "./src/plugins/remark-reading-time.mjs";
 import { pluginCustomCopyButton } from "./src/plugins/expressive-code/custom-copy-button.js";
 
+// 给 sitemap 补 lastmod：文章取 frontmatter 的 updated/published，列表页取构建时间。
+// Google 靠这个判断“值不值得重抓”，没有它只能猜。
+function readPostDates() {
+	const map = new Map();
+	// 只保留字母数字和汉字：文件名里的空格、标点、全角符号在 URL 里会被删掉或换成连字符，
+	// 两边都做同样的归一化才能对上（比如“今天敢吃草，明天就敢吃人！”→ 今天敢吃草明天就敢吃人）
+	const norm = (s) => s.toLowerCase().replace(/\.md$/i, "").replace(/[^\p{L}\p{N}]+/gu, "");
+	const root = path.join(process.cwd(), "src/content/posts");
+	const walk = (dir) => {
+		for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+			const p = path.join(dir, e.name);
+			if (e.isDirectory()) walk(p);
+			else if (e.name.endsWith(".md")) {
+				const txt = fs.readFileSync(p, "utf8");
+				const fm = txt.split(/^---\s*$/m)[1] || "";
+				const pick = (k) => (fm.match(new RegExp(`^${k}:\\s*(.+)$`, "m")) || [])[1];
+				const raw = (pick("updated") || pick("lastmod") || pick("published") || "").trim().replace(/^["']|["']$/g, "");
+				if (!raw) continue;
+				const d = new Date(raw);
+				if (isNaN(d.getTime())) continue;
+				map.set(norm(e.name), d.toISOString());
+			}
+		}
+	};
+	if (fs.existsSync(root)) walk(root);
+	return { map, norm };
+}
+
+const { map: postDates, norm: normSlug } = readPostDates();
+const buildDate = new Date().toISOString();
+
 // https://astro.build/config
 export default defineConfig({
-	site: "https://fuwari.vercel.app/",
+	site: "https://www.199105.xyz/",
 	base: "/",
 	trailingSlash: "always",
 	integrations: [
@@ -100,7 +133,22 @@ export default defineConfig({
 			}
 		}),
         svelte(),
-		sitemap(),
+		sitemap({
+			// 首页分页（/2/ /3/ …）没有独立搜索价值，排除掉，减少“重复网页，未收录”
+			filter: (page) => !/\/\d+\/$/.test(new URL(page).pathname),
+			serialize(item) {
+				const url = new URL(item.url);
+				const m = url.pathname.match(/^\/posts\/([^/]+)\/$/);
+				if (m) {
+					const d = postDates.get(normSlug(decodeURIComponent(m[1])));
+					if (d) item.lastmod = d;
+					return item;
+				}
+				// 首页、归档、说说、标记、关于这些列表页内容随每次发布变化
+				if (/^\/(archive|notes|marks|about)?\/?$/.test(url.pathname)) item.lastmod = buildDate;
+				return item;
+			},
+		}),
 	],
 	markdown: {
 		remarkPlugins: [

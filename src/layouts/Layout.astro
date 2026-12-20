@@ -2,6 +2,7 @@
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
+import '../styles/fonts.css'; /* 放在你需要的其他字体后面 */
 
 import ConfigCarrier from "@components/ConfigCarrier.astro";
 import { profileConfig, siteConfig } from "@/config";
@@ -26,9 +27,21 @@ interface Props {
 	description?: string;
 	lang?: string;
 	setOGTypeArticle?: boolean;
+	image?: string;
+	published?: Date | string;
+	updated?: Date | string;
 }
 
-let { title, banner, description, lang, setOGTypeArticle } = Astro.props;
+let {
+	title,
+	banner,
+	description,
+	lang,
+	setOGTypeArticle,
+	image,
+	published,
+	updated,
+} = Astro.props;
 
 // apply a class to the body element to decide the height of the banner, only used for initial page load
 // Swup can update the body for each page visit, but it's after the page transition, causing a delay for banner height change
@@ -63,6 +76,50 @@ if (!lang) {
 }
 const siteLang = lang.replace("_", "-");
 
+// —— SEO：canonical / 社交卡片 / 结构化数据 ——
+// 站点线上实际主域名是 www（apex 会 308 跳到 www），sitemap、rss、canonical 必须统一，否则 GSC 会当成重复网页。
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+
+// 封面图转成绝对地址，供 og:image / twitter:image 使用
+const rawImage =
+	image && typeof image === "string" && image.trim() !== ""
+		? image.trim()
+		: siteConfig.banner?.src || "";
+const ogImage = rawImage
+	? rawImage.startsWith("http")
+		? rawImage
+		: new URL(rawImage, Astro.site).href
+	: "";
+
+const toIso = (d?: Date | string) => {
+	if (!d) return "";
+	const date = d instanceof Date ? d : new Date(d);
+	return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+};
+const isoPublished = toIso(published);
+const isoUpdated = toIso(updated);
+
+// 站长的外部身份，交给 Google 做实体消歧（E-E-A-T）
+const sameAsLinks = [
+	"https://github.com/jacktom12",
+	"https://x.com/funfungogo12",
+];
+
+const siteJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "WebSite",
+	name: siteConfig.title,
+	alternateName: siteConfig.subtitle,
+	url: Astro.site?.href,
+	inLanguage: siteLang,
+	publisher: {
+		"@type": "Person",
+		name: profileConfig.name,
+		url: Astro.site?.href,
+		sameAs: sameAsLinks,
+	},
+};
+
 const bannerOffsetByPosition = {
 	top: `${BANNER_HEIGHT_EXTEND}vh`,
 	center: `${BANNER_HEIGHT_EXTEND / 2}vh`,
@@ -84,8 +141,18 @@ const bannerOffset =
 		<meta name="description" content={description || pageTitle}>
 		<meta name="author" content={profileConfig.name}>
 
+		<link rel="canonical" href={canonicalURL.href} />
+		<meta property="og:locale" content={siteLang === "zh-CN" ? "zh_CN" : siteLang.replace("-", "_")}>
+		{ogImage && <meta property="og:image" content={ogImage}>}
+		{ogImage && <meta property="og:image:alt" content={title || pageTitle}>}
+		{isoPublished && <meta property="article:published_time" content={isoPublished}>}
+		{isoUpdated && <meta property="article:modified_time" content={isoUpdated}>}
+		<link rel="dns-prefetch" href="//images.weserv.nl" />
+		<link rel="preconnect" href="https://images.weserv.nl" crossorigin />
+		<script is:inline type="application/ld+json" set:html={JSON.stringify(siteJsonLd)}></script>
+
 		<meta property="og:site_name" content={siteConfig.title}>
-		<meta property="og:url" content={Astro.url}>
+		<meta property="og:url" content={canonicalURL.href}>
 		<meta property="og:title" content={pageTitle}>
 		<meta property="og:description" content={description || pageTitle}>
 		{setOGTypeArticle ? (
@@ -95,9 +162,11 @@ const bannerOffset =
         )}
 
 		<meta name="twitter:card" content="summary_large_image">
-		<meta property="twitter:url" content={Astro.url}>
+		<meta property="twitter:url" content={canonicalURL.href}>
 		<meta name="twitter:title" content={pageTitle}>
 		<meta name="twitter:description" content={description || pageTitle}>
+
+		{ogImage && <meta name="twitter:image" content={ogImage}>}
 
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
@@ -269,7 +338,7 @@ function setClickOutsideToClose(panel: string, ignores: string[]) {
 				return;
 			}
 		}
-		panelDom!.classList.add("float-panel-closed");
+		panelDom?.classList.add("float-panel-closed");
 	});
 }
 setClickOutsideToClose("display-setting", ["display-setting", "display-settings-switch"])
@@ -508,19 +577,22 @@ window.onresize = () => {
 import PhotoSwipeLightbox from "photoswipe/lightbox"
 import "photoswipe/style.css"
 
-let lightbox: PhotoSwipeLightbox
-let pswp = import("photoswipe")
+let lightbox: PhotoSwipeLightbox | undefined
+const pswp = import("photoswipe")
 
 function createPhotoSwipe() {
+	lightbox?.destroy?.()
 	lightbox = new PhotoSwipeLightbox({
-		gallery: ".custom-md img, #post-cover img",
+		gallery: ".custom-md, #post-cover",
+		children: "img",
 		pswpModule: () => pswp,
 		closeSVG: '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#ffffff"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg>',
 		zoomSVG: '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#ffffff"><path d="M340-540h-40q-17 0-28.5-11.5T260-580q0-17 11.5-28.5T300-620h40v-40q0-17 11.5-28.5T380-700q17 0 28.5 11.5T420-660v40h40q17 0 28.5 11.5T500-580q0 17-11.5 28.5T460-540h-40v40q0 17-11.5 28.5T380-460q-17 0-28.5-11.5T340-500v-40Zm40 220q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></svg>',
 		padding: { top: 20, bottom: 20, left: 20, right: 20 },
 		wheelToZoom: true,
-		arrowPrev: false,
-		arrowNext: false,
+		arrowPrev: true,
+		arrowNext: true,
+		showHideAnimationType: 'zoom',
 		imageClickAction: 'close',
 		tapAction: 'close',
 		doubleTapAction: 'zoom',
@@ -534,6 +606,10 @@ function createPhotoSwipe() {
 			itemData.h = Number(element.naturalHeight || window.innerHeight)
 
 			itemData.msrc = element.src
+
+			if (element.alt) {
+				itemData.alt = element.alt
+			}
 		}
 
 		return itemData
@@ -542,26 +618,21 @@ function createPhotoSwipe() {
 	lightbox.init()
 }
 
-const setup = () => {
-	if (!lightbox) {
-		createPhotoSwipe()
-	}
-	window.swup.hooks.on("page:view", () => {
+// @swup/astro v4 不再把实例挂到 window.swup 上，改用它派发的 DOM 事件，
+// 否则灯箱永远不会初始化（点图片没反应、也没有上一张/下一张）
+const pswpWindow = window as Window & { __photoSwipeBound?: boolean }
+if (!pswpWindow.__photoSwipeBound) {
+	pswpWindow.__photoSwipeBound = true
+
+	document.addEventListener("swup:content:replace", () => {
+		lightbox?.destroy?.()
+		lightbox = undefined
+	})
+
+	document.addEventListener("swup:page:view", () => {
 		createPhotoSwipe()
 	})
 
-	window.swup.hooks.on(
-		"content:replace",
-		() => {
-			lightbox?.destroy?.()
-		},
-		{ before: true },
-	)
-}
-
-if (window.swup) {
-	setup()
-} else {
-	document.addEventListener("swup:enable", setup)
+	createPhotoSwipe()
 }
 </script>

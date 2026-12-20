@@ -1,0 +1,11 @@
+---
+import NotesPanel from "@components/NotesPanel.svelte";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import avatarImg from "@assets/images/avatar.jpg";
+
+const avatarUrl = avatarImg.src;
+---
+
+<MainGridLayout title="说说">
+	<NotesPanel client:only="svelte" avatar={avatarUrl} author="wen"></NotesPanel>
+</MainGridLayout>

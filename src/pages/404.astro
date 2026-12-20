@@ -1,0 +1,23 @@
+---
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { url } from "@utils/url-utils";
+
+const title = "页面不存在";
+---
+
+<MainGridLayout title={title} description="这个地址没有对应内容，可能是旧链接或拼写错误。">
+    <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
+        <div class="card-base z-10 px-9 py-10 relative w-full">
+            <div class="text-5xl font-bold text-[var(--primary)] mb-4">404</div>
+            <div class="text-xl font-bold mb-3 text-black/85 dark:text-white/85">这个页面不见了</div>
+            <p class="text-black/60 dark:text-white/60 mb-6 leading-7">
+                可能是旧站链接失效，或者地址敲错了。下面这几处还能去：
+            </p>
+            <div class="flex flex-wrap gap-3">
+                <a href={url("/")} class="btn-card rounded-xl px-5 py-2.5 font-medium text-black/80 dark:text-white/80">回到首页</a>
+                <a href={url("/archive/")} class="btn-card rounded-xl px-5 py-2.5 font-medium text-black/80 dark:text-white/80">全部文章</a>
+                <a href={url("/about/")} class="btn-card rounded-xl px-5 py-2.5 font-medium text-black/80 dark:text-white/80">关于</a>
+            </div>
+        </div>
+    </div>
+</MainGridLayout>

@@ -33,20 +33,74 @@ const jsonLd = {
 	headline: entry.data.title,
 	description: entry.data.description || entry.data.title,
 	keywords: entry.data.tags,
+	image: entry.data.image ? [entry.data.image] : undefined,
+	url: new URL(getPostUrlBySlug(entry.slug), Astro.site).href,
+	mainEntityOfPage: {
+		"@type": "WebPage",
+		"@id": new URL(getPostUrlBySlug(entry.slug), Astro.site).href,
+	},
 	author: {
 		"@type": "Person",
 		name: profileConfig.name,
 		url: Astro.site,
+		sameAs: ["https://github.com/jacktom12", "https://x.com/funfungogo12"],
+	},
+	publisher: {
+		"@type": "Person",
+		name: profileConfig.name,
+		url: Astro.site,
+		sameAs: ["https://github.com/jacktom12", "https://x.com/funfungogo12"],
 	},
 	datePublished: formatDateToYYYYMMDD(entry.data.published),
+	dateModified: formatDateToYYYYMMDD(entry.data.updated || entry.data.published),
 	inLanguage: entry.data.lang
 		? entry.data.lang.replace("_", "-")
 		: siteConfig.lang.replace("_", "-"),
-	// TODO include cover image here
 };
+
+const breadcrumbLd = {
+	"@context": "https://schema.org",
+	"@type": "BreadcrumbList",
+	itemListElement: [
+		{
+			"@type": "ListItem",
+			position: 1,
+			name: "首页",
+			item: Astro.site?.href,
+		},
+		{
+			"@type": "ListItem",
+			position: 2,
+			name: "文章",
+			item: new URL("/archive/", Astro.site).href,
+		},
+		{
+			"@type": "ListItem",
+			position: 3,
+			name: entry.data.title,
+			item: new URL(getPostUrlBySlug(entry.slug), Astro.site).href,
+		},
+	],
+};
+
+// 相关文章：按标签重合度 > 同分类 > 兜底最新，用于站内互链（对收录和权重传递都重要）
+const allPosts = await getSortedPosts();
+const relatedPosts = allPosts
+	.filter((p) => p.slug !== entry.slug && !p.data.draft)
+	.map((p) => {
+		const tags = entry.data.tags || [];
+		const shared = (p.data.tags || []).filter((t) => tags.includes(t)).length;
+		const sameCategory =
+			entry.data.category && p.data.category === entry.data.category ? 1 : 0;
+		return { post: p, score: shared * 2 + sameCategory };
+	})
+	.sort((a, b) => b.score - a.score || +new Date(b.post.data.published) - +new Date(a.post.data.published))
+	.slice(0, 3)
+	.map((x) => x.post);
 ---
-<MainGridLayout banner={entry.data.image} title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} headings={headings}>
+<MainGridLayout banner={entry.data.image} title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} headings={headings} image={entry.data.image} published={entry.data.published} updated={entry.data.updated}>
     <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
+    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(breadcrumbLd)}></script>
     <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative mb-4">
         <div id="post-container" class:list={["card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full ",
             {}
@@ -98,13 +152,29 @@ const jsonLd = {
             <!-- always show cover as long as it has one -->
 
             {entry.data.image &&
-                <ImageWrapper id="post-cover" src={entry.data.image} basePath={path.join("content/posts/", getDir(entry.id))} class="mb-8 rounded-xl banner-container onload-animation"/>
+                <ImageWrapper id="post-cover" src={entry.data.image} alt={entry.data.title} basePath={path.join("content/posts/", getDir(entry.id))} class="mb-8 rounded-xl banner-container onload-animation"/>
             }
 
 
             <Markdown class="mb-6 markdown-content onload-animation">
                 <Content />
             </Markdown>
+
+            {relatedPosts.length > 0 && (
+                <section class="rounded-xl mb-6 px-6 py-5 border border-dashed border-[var(--line-divider)] onload-animation">
+                    <div class="font-bold text-lg mb-3 text-black/85 dark:text-white/85">相关文章</div>
+                    <ul class="space-y-2">
+                        {relatedPosts.map((relatedPost) => (
+                            <li class="flex items-start gap-2">
+                                <span class="text-[var(--primary)] leading-6">›</span>
+                                <a href={getPostUrlBySlug(relatedPost.slug)} class="link transition text-black/75 dark:text-white/75 hover:text-[var(--primary)] dark:hover:text-[var(--primary)] leading-6">
+                                    {relatedPost.data.title}
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
 
             {licenseConfig.enable && <License title={entry.data.title} slug={entry.slug} pubDate={entry.data.published} class="mb-6 rounded-xl license-container onload-animation"></License>}
 
