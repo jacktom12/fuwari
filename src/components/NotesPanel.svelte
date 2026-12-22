@@ -1,6 +1,6 @@
 <script lang="ts">
-import { onMount, tick } from "svelte";
 import MarkdownIt from "markdown-it";
+import { onMount, tick } from "svelte";
 import MediaCard from "./MediaCard.svelte";
 
 export let avatar = "";
@@ -62,7 +62,12 @@ async function fetchPage(page: number) {
 	if (!res.ok) throw new Error(`请求失败 (${res.status})`);
 	const json = await res.json();
 	if (json.error) throw new Error(json.error);
-	return json as { data: Memo[]; total: number; page: number; totalPages: number };
+	return json as {
+		data: Memo[];
+		total: number;
+		page: number;
+		totalPages: number;
+	};
 }
 
 async function reset() {
@@ -118,7 +123,9 @@ async function syncLightbox() {
  * 原始数据是 "YYYY-MM-DD HH:mm"。
  */
 function parseTime(raw: string): number | null {
-	const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec((raw || "").trim());
+	const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(
+		(raw || "").trim(),
+	);
 	if (!m) return null;
 	const t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
 	return Number.isNaN(t) ? null : t;
@@ -165,13 +172,16 @@ function renderText(text: string): string {
 		.split("\n")
 		.map((line) => {
 			if (/^[ \t]{0,3}#{1,6}\s/.test(line)) return line;
-			return line.replace(/(#{2,6})[ \t]+([^\n，。！？；：,.!?;:]+)/g, (whole, hashes: string, body: string) => {
-				const t = body.trim();
-				if (!t) return whole;
-				const token = `%%IH${marks.length}%%`;
-				marks.push({ text: t, level: Math.min(hashes.length, 4) });
-				return token;
-			});
+			return line.replace(
+				/(#{2,6})[ \t]+([^\n，。！？；：,.!?;:]+)/g,
+				(whole, hashes: string, body: string) => {
+					const t = body.trim();
+					if (!t) return whole;
+					const token = `%%IH${marks.length}%%`;
+					marks.push({ text: t, level: Math.min(hashes.length, 4) });
+					return token;
+				},
+			);
 		})
 		.join("\n");
 
@@ -199,11 +209,14 @@ function parseMemo(raw: string): ParsedMemo {
 		},
 	);
 
-	content = content.replace(IMG_RE, (_m, _alt, mdUrl: string, bareUrl: string, htmlUrl: string) => {
-		const u = mdUrl || bareUrl || htmlUrl;
-		if (u) images.push(u.startsWith("//") ? `https:${u}` : u);
-		return "\n";
-	});
+	content = content.replace(
+		IMG_RE,
+		(_m, _alt, mdUrl: string, bareUrl: string, htmlUrl: string) => {
+			const u = mdUrl || bareUrl || htmlUrl;
+			if (u) images.push(u.startsWith("//") ? `https:${u}` : u);
+			return "\n";
+		},
+	);
 
 	const segs: Seg[] = [];
 	const pushText = (chunk: string) => {
@@ -212,21 +225,25 @@ function parseMemo(raw: string): ParsedMemo {
 	};
 
 	let last = 0;
-	let m: RegExpExecArray | null;
 	CARD_RE.lastIndex = 0;
-	while ((m = CARD_RE.exec(content))) {
+	let m = CARD_RE.exec(content);
+	while (m) {
 		pushText(content.slice(last, m.index));
 		if (m[3]) segs.push({ t: "card", kind: "file", url: m[3].trim() });
 		else {
-			const kind = (m[1].toLowerCase() === "movies" ? "movie" : m[1].toLowerCase()) as CardKind;
+			const kind = (
+				m[1].toLowerCase() === "movies" ? "movie" : m[1].toLowerCase()
+			) as CardKind;
 			segs.push({ t: "card", kind, id: m[2] });
 		}
 		last = m.index + m[0].length;
+		m = CARD_RE.exec(content);
 	}
 	pushText(content.slice(last));
 
 	const hasFileCard = segs.some((s) => s.t === "card" && s.kind === "file");
-	if (extraPan && !hasFileCard) segs.push({ t: "card", kind: "file", url: extraPan });
+	if (extraPan && !hasFileCard)
+		segs.push({ t: "card", kind: "file", url: extraPan });
 
 	// 文件卡要一句标题和描述：正文首行进标题，其余压成一行当描述
 	const plain = content
@@ -236,7 +253,8 @@ function parseMemo(raw: string): ParsedMemo {
 		.map((s) => s.trim())
 		.filter(Boolean);
 	const fileTitle = plain[0] || "网盘文件";
-	const fileDesc = plain.slice(1).join(" ").slice(0, 100) || "点开按钮在网盘里查看";
+	const fileDesc =
+		plain.slice(1).join(" ").slice(0, 100) || "点开按钮在网盘里查看";
 
 	return { segs, images, fileTitle, fileDesc };
 }

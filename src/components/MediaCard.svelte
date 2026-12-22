@@ -1,160 +1,194 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import Icon from "@iconify/svelte";
-	import { state, playTrack, songPage, keepAlive, type PlayerState } from "./player";
+import Icon from "@iconify/svelte";
+import { onMount } from "svelte";
+import {
+	keepAlive,
+	type PlayerState,
+	playTrack,
+	songPage,
+	state,
+} from "./player";
 
-	export let kind: "movie" | "book" | "music" | "file" = "movie";
-	export let id = "";
-	export let url = "";
-	export let fallbackTitle = "";
-	export let fallbackDesc = "";
+export let kind: "movie" | "book" | "music" | "file" = "movie";
+export let id = "";
+export let url = "";
+export let fallbackTitle = "";
+export let fallbackDesc = "";
 
-	interface CardData {
-		title?: string;
-		subtitle?: string;
-		cover?: string;
-		url?: string;
-		error?: string;
-	}
+interface CardData {
+	title?: string;
+	subtitle?: string;
+	cover?: string;
+	url?: string;
+	error?: string;
+}
 
-	const CARD_API = "https://api.199105.xyz/api/media-card";
-	const cache = new Map<string, Promise<CardData>>();
+const CARD_API = "https://api.199105.xyz/api/media-card";
+const cache = new Map<string, Promise<CardData>>();
 
-	function loadCard(type: string, mid: string): Promise<CardData> {
-		const key = `${type}:${mid}`;
-		if (!cache.has(key)) {
-			cache.set(
-				key,
-				fetch(`${CARD_API}?type=${encodeURIComponent(type)}&id=${encodeURIComponent(mid)}`, {
+function loadCard(type: string, mid: string): Promise<CardData> {
+	const key = `${type}:${mid}`;
+	if (!cache.has(key)) {
+		cache.set(
+			key,
+			fetch(
+				`${CARD_API}?type=${encodeURIComponent(type)}&id=${encodeURIComponent(mid)}`,
+				{
 					headers: { Accept: "application/json" },
-				})
-					.then((r) => (r.ok ? r.json() : { error: `HTTP ${r.status}` }))
-					.catch((err) => ({ error: String(err && err.message ? err.message : err) })),
-			);
-		}
-		return cache.get(key) as Promise<CardData>;
+				},
+			)
+				.then((r) => (r.ok ? r.json() : { error: `HTTP ${r.status}` }))
+				.catch((err) => ({
+					error: String(err?.message ? err.message : err),
+				})),
+		);
 	}
+	return cache.get(key) as Promise<CardData>;
+}
 
-	let data: CardData | null = null;
-	let failed = false;
+let data: CardData | null = null;
+let failed = false;
 
-	onMount(() => {
-		if (kind === "file" || !id) return;
-		let alive = true;
-		loadCard(kind, id).then((res) => {
-			if (!alive) return;
-			if (res && res.title) data = res;
-			else failed = true;
-		});
-		return () => {
-			alive = false;
-		};
+onMount(() => {
+	if (kind === "file" || !id) return;
+	let alive = true;
+	loadCard(kind, id).then((res) => {
+		if (!alive) return;
+		if (res?.title) data = res;
+		else failed = true;
 	});
+	return () => {
+		alive = false;
+	};
+});
 
-	const LABEL: Record<string, string> = { movie: "电影", book: "图书", music: "音乐", file: "网盘文件" };
+const LABEL: Record<string, string> = {
+	movie: "电影",
+	book: "图书",
+	music: "音乐",
+	file: "网盘文件",
+};
 
-	function hostOf(u: string): string {
-		try {
-			return new URL(u).hostname.replace(/^www\./, "");
-		} catch {
-			return "";
-		}
+function hostOf(u: string): string {
+	try {
+		return new URL(u).hostname.replace(/^www\./, "");
+	} catch {
+		return "";
 	}
+}
 
-	function panPlatform(u: string): { name: string; glyph: string } {
-		const host = hostOf(u).toLowerCase();
-		if (/(^|\.)baidu\.com$/.test(host)) return { name: "百度网盘", glyph: "度" };
-		if (/(^|\.)quark\.cn$/.test(host)) return { name: "夸克网盘", glyph: "夸" };
-		if (/aliyundrive|alipan/.test(host)) return { name: "阿里云盘", glyph: "阿" };
-		return { name: "网盘", glyph: "盘" };
+function panPlatform(u: string): { name: string; glyph: string } {
+	const host = hostOf(u).toLowerCase();
+	if (/(^|\.)baidu\.com$/.test(host)) return { name: "百度网盘", glyph: "度" };
+	if (/(^|\.)quark\.cn$/.test(host)) return { name: "夸克网盘", glyph: "夸" };
+	if (/aliyundrive|alipan/.test(host)) return { name: "阿里云盘", glyph: "阿" };
+	return { name: "网盘", glyph: "盘" };
+}
+
+function isMobile(): boolean {
+	if (typeof navigator === "undefined") return false;
+	return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+		navigator.userAgent || "",
+	);
+}
+
+function targetUrl(): string {
+	if (kind === "file") return url;
+	const web = data?.url || url;
+	if (!isMobile()) return web;
+	if (kind === "movie" || kind === "book") {
+		const m = String(web || "").match(/douban\.com\/subject\/(\d+)/);
+		if (m)
+			return `https://www.douban.com/doubanapp/dispatch?uri=/${kind}/${m[1]}/`;
 	}
-
-	function isMobile(): boolean {
-		if (typeof navigator === "undefined") return false;
-		return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "");
+	if (kind === "music") {
+		const m = String(web || "").match(/[?&#]id=(\d+)/);
+		if (m) return `https://music.163.com/#/song?id=${m[1]}`;
 	}
+	return web;
+}
 
-	function targetUrl(): string {
-		if (kind === "file") return url;
-		const web = (data && data.url) || url;
-		if (!isMobile()) return web;
-		if (kind === "movie" || kind === "book") {
-			const m = String(web || "").match(/douban\.com\/subject\/(\d+)/);
-			if (m) return `https://www.douban.com/doubanapp/dispatch?uri=/${kind}/${m[1]}/`;
-		}
-		if (kind === "music") {
-			const m = String(web || "").match(/[?&#]id=(\d+)/);
-			if (m) return `https://music.163.com/#/song?id=${m[1]}`;
-		}
-		return web;
-	}
+function openCard() {
+	const target = targetUrl();
+	if (target) window.open(target, "_blank", "noopener");
+}
 
-	function openCard() {
-		const target = targetUrl();
-		if (target) window.open(target, "_blank", "noopener");
-	}
+/* ---------- 音乐卡：交给常驻播放器（换页不断） ---------- */
 
-	/* ---------- 音乐卡：交给常驻播放器（换页不断） ---------- */
+let ps: PlayerState = {
+	track: null,
+	playing: false,
+	buffering: false,
+	progress: 0,
+	dead: false,
+};
 
-	let ps: PlayerState = { track: null, playing: false, buffering: false, progress: 0, dead: false };
-
-	onMount(() => {
-		keepAlive();
-		const unsub = state.subscribe((v) => (ps = v));
-		return unsub;
+onMount(() => {
+	keepAlive();
+	const unsub = state.subscribe((v) => {
+		ps = v;
 	});
+	return unsub;
+});
 
-	$: mine = !!ps.track && ps.track.id === id;
-	$: playing = mine && ps.playing;
-	$: buffering = mine && ps.buffering;
-	$: unplayable = mine && ps.dead;
-	$: progress = mine ? ps.progress : 0;
+$: mine = !!ps.track && ps.track.id === id;
+$: playing = mine && ps.playing;
+$: buffering = mine && ps.buffering;
+$: unplayable = mine && ps.dead;
+$: progress = mine ? ps.progress : 0;
 
-	$: songWeb = songPage(id);
+$: songWeb = songPage(id);
 
-	function togglePlay(e?: Event) {
-		if (e) e.stopPropagation();
-		if (!id) return;
-		if (mine && ps.dead) {
-			openNetease(e as Event);
-			return;
-		}
-		playTrack({ id, title, sub, cover });
+function togglePlay(e?: Event) {
+	if (e) e.stopPropagation();
+	if (!id) return;
+	if (mine && ps.dead) {
+		openNetease(e as Event);
+		return;
 	}
+	playTrack({ id, title, sub, cover });
+}
 
-	function openNetease(e?: Event) {
-		if (e) e.stopPropagation();
-		if (!id) return;
-		if (!isMobile()) {
-			window.open(songWeb, "_blank", "noopener");
-			return;
-		}
-		// 手机：先试着唤起 APP，1.4s 内没切走就退回网页版
-		let left = false;
-		const onVis = () => {
-			if (document.visibilityState === "hidden") left = true;
-		};
-		document.addEventListener("visibilitychange", onVis);
-		window.setTimeout(() => {
-			document.removeEventListener("visibilitychange", onVis);
-			if (!left) window.location.href = songWeb;
-		}, 1400);
-		window.location.href = `orpheus://song/${id}`;
+function openNetease(e?: Event) {
+	if (e) e.stopPropagation();
+	if (!id) return;
+	if (!isMobile()) {
+		window.open(songWeb, "_blank", "noopener");
+		return;
 	}
+	// 手机：先试着唤起 APP，1.4s 内没切走就退回网页版
+	let left = false;
+	const onVis = () => {
+		if (document.visibilityState === "hidden") left = true;
+	};
+	document.addEventListener("visibilitychange", onVis);
+	window.setTimeout(() => {
+		document.removeEventListener("visibilitychange", onVis);
+		if (!left) window.location.href = songWeb;
+	}, 1400);
+	window.location.href = `orpheus://song/${id}`;
+}
 
-	function onKey(e: KeyboardEvent) {
-		if (e.key === "Enter" || e.key === " ") {
-			e.preventDefault();
-			togglePlay();
-		}
+function onKey(e: KeyboardEvent) {
+	if (e.key === "Enter" || e.key === " ") {
+		e.preventDefault();
+		togglePlay();
 	}
+}
 
-	$: kicker = kind === "file" ? `${panPlatform(url).name} · 文件资源` : LABEL[kind];
-	$: cover = (data && data.cover) || "";
-	$: title = (data && data.title) || fallbackTitle || (failed ? "未找到条目" : "加载中…");
-	$: sub = (data && data.subtitle) || fallbackDesc || "";
-	$: cta = kind === "file" ? "打开" : kind === "book" ? "豆瓣读书" : "豆瓣";
-	$: musicHint = unplayable ? "版权受限 · 点右侧去网易云" : buffering ? "缓冲中…" : playing ? "正在播放" : "点击播放";
+$: kicker =
+	kind === "file" ? `${panPlatform(url).name} · 文件资源` : LABEL[kind];
+$: cover = data?.cover || "";
+$: title = data?.title || fallbackTitle || (failed ? "未找到条目" : "加载中…");
+$: sub = data?.subtitle || fallbackDesc || "";
+$: cta = kind === "file" ? "打开" : kind === "book" ? "豆瓣读书" : "豆瓣";
+$: musicHint = unplayable
+	? "版权受限 · 点右侧去网易云"
+	: buffering
+		? "缓冲中…"
+		: playing
+			? "正在播放"
+			: "点击播放";
 </script>
 
 {#if kind === "music"}

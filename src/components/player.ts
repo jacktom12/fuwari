@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
-import { ICON } from "./music-icons";
 import { metingFetch } from "./meting";
+import { ICON } from "./music-icons";
 
 /** 播放模式：列表循环 / 单曲循环 / 随机 */
 export type PlayMode = "list" | "single" | "shuffle";
@@ -43,9 +43,36 @@ interface Holder {
 	loop: boolean;
 }
 
-const win = window as any;
-const holder: Holder =
-	win.__mcMp || (win.__mcMp = { audio: null, mini: null, styled: false, snap: null, queue: [], mode: "list", loop: false });
+interface McSong {
+	id: string;
+	lrc?: string;
+	[key: string]: unknown;
+}
+
+type McPlaylistStore = {
+	id: string;
+	songs: McSong[];
+	lyrics: Record<string, LyricLine[]>;
+};
+
+interface McWindow extends Window {
+	__mcMp?: Holder;
+	__mcPL?: McPlaylistStore;
+}
+
+const win = window as McWindow;
+if (!win.__mcMp) {
+	win.__mcMp = {
+		audio: null,
+		mini: null,
+		styled: false,
+		snap: null,
+		queue: [],
+		mode: "list",
+		loop: false,
+	};
+}
+const holder: Holder = win.__mcMp;
 
 const empty: PlayerState = {
 	track: null,
@@ -61,36 +88,47 @@ const empty: PlayerState = {
 };
 
 /** 全局播放状态：跨页面（swup）共享，靠 window 暂存，换页不丢 */
-export const state = writable<PlayerState>(holder.snap ? { ...holder.snap } : empty);
+export const state = writable<PlayerState>(
+	holder.snap ? { ...holder.snap } : empty,
+);
 
 /* ---------- Media Session：浏览器/系统媒体条显示歌曲信息，而不是站点标题 ---------- */
 
 let mediaKey = "";
 let mediaQMode: boolean | null = null;
 let mediaPosAt = 0;
+let mediaBound = false;
 
-const hasMediaSession = () => typeof navigator !== "undefined" && "mediaSession" in navigator;
+const hasMediaSession = () =>
+	typeof navigator !== "undefined" && "mediaSession" in navigator;
 
 function artworkOf(url: string) {
 	if (!url) return [] as MediaImage[];
 	// 网易云封面走 meting，尺寸随便报几个，浏览器自己取最合适的
 	const sizes = [96, 128, 192, 256, 384, 512];
-	return sizes.map((s) => ({ src: url, sizes: `${s}x${s}`, type: "image/jpeg" })) as MediaImage[];
+	return sizes.map((s) => ({
+		src: url,
+		sizes: `${s}x${s}`,
+		type: "image/jpeg",
+	})) as MediaImage[];
 }
 
 function seekBy(delta: number) {
 	const a = holder.audio;
 	if (!a) return;
-	const dur = a.duration && isFinite(a.duration) ? a.duration : 0;
-	a.currentTime = Math.min(Math.max(a.currentTime + delta, 0), dur || a.currentTime + delta);
+	const dur = a.duration && Number.isFinite(a.duration) ? a.duration : 0;
+	a.currentTime = Math.min(
+		Math.max(a.currentTime + delta, 0),
+		dur || a.currentTime + delta,
+	);
 	syncPosition(true);
 }
 
 function bindMediaActions() {
 	if (!hasMediaSession()) return;
-	const ms = navigator.mediaSession!;
-	if ((ms as any).__mcBound) return;
-	(ms as any).__mcBound = true;
+	const ms = navigator.mediaSession;
+	if (!ms || mediaBound) return;
+	mediaBound = true;
 	const safe = (fn: () => void) => {
 		try {
 			fn();
@@ -115,13 +153,17 @@ function bindMediaActions() {
 			safe(() => {
 				const a = holder.audio;
 				if (!a || d.seekTime == null) return;
-				const dur = a.duration && isFinite(a.duration) ? a.duration : 0;
+				const dur = a.duration && Number.isFinite(a.duration) ? a.duration : 0;
 				a.currentTime = dur ? Math.min(d.seekTime, dur) : d.seekTime;
 				syncPosition(true);
 			}),
 		);
-		ms.setActionHandler("seekbackward", (d) => safe(() => seekBy(-(d.seekOffset || 10))));
-		ms.setActionHandler("seekforward", (d) => safe(() => seekBy(d.seekOffset || 10)));
+		ms.setActionHandler("seekbackward", (d) =>
+			safe(() => seekBy(-(d.seekOffset || 10))),
+		);
+		ms.setActionHandler("seekforward", (d) =>
+			safe(() => seekBy(d.seekOffset || 10)),
+		);
 	} catch {
 		/* 不支持 seek 就算了 */
 	}
@@ -130,7 +172,8 @@ function bindMediaActions() {
 /** 同步系统媒体条：曲目信息 + 播放状态 + 进度 + 上下首按钮 */
 function syncMedia() {
 	if (!hasMediaSession()) return;
-	const ms = navigator.mediaSession!;
+	const ms = navigator.mediaSession;
+	if (!ms) return;
 	const v = holder.snap;
 	try {
 		if (!v || !v.track) {
@@ -155,7 +198,10 @@ function syncMedia() {
 		if (q !== mediaQMode) {
 			mediaQMode = q;
 			ms.setActionHandler("previoustrack", q ? () => playNext(-1) : null);
-			ms.setActionHandler("nexttrack", q ? () => playNext(holder.mode === "shuffle" ? "random" : 1) : null);
+			ms.setActionHandler(
+				"nexttrack",
+				q ? () => playNext(holder.mode === "shuffle" ? "random" : 1) : null,
+			);
 		}
 		syncPosition();
 	} catch {
@@ -172,9 +218,9 @@ function syncPosition(force = false) {
 	if (!force && now - mediaPosAt < 900) return;
 	mediaPosAt = now;
 	const dur = a.duration;
-	if (!dur || !isFinite(dur) || dur <= 0) return;
+	if (!dur || !Number.isFinite(dur) || dur <= 0) return;
 	try {
-		navigator.mediaSession!.setPositionState({
+		navigator.mediaSession?.setPositionState({
 			duration: dur,
 			playbackRate: a.playbackRate || 1,
 			position: Math.min(Math.max(a.currentTime || 0, 0), dur),
@@ -190,7 +236,8 @@ state.subscribe((v) => {
 	syncMedia();
 });
 
-const outerUrl = (id: string) => `https://music.163.com/song/media/outer/url?id=${encodeURIComponent(id)}.mp3`;
+const outerUrl = (id: string) =>
+	`https://music.163.com/song/media/outer/url?id=${encodeURIComponent(id)}.mp3`;
 export const songPage = (id: string) => `https://music.163.com/#/song?id=${id}`;
 
 function patch(p: Partial<PlayerState>) {
@@ -207,13 +254,15 @@ function ensureAudio(): HTMLAudioElement {
 	a.style.display = "none";
 	a.addEventListener("play", () => patch({ playing: true }));
 	a.addEventListener("pause", () => patch({ playing: false }));
-	a.addEventListener("playing", () => patch({ playing: true, buffering: false }));
+	a.addEventListener("playing", () =>
+		patch({ playing: true, buffering: false }),
+	);
 	a.addEventListener("waiting", () => patch({ buffering: true }));
 	a.addEventListener("canplay", () => patch({ buffering: false }));
 	a.addEventListener("ended", () => {
 		patch({ playing: false, progress: 0, time: 0 });
-		const cur = holder.snap && holder.snap.track;
-		const inQueue = !!(cur && cur.queue);
+		const cur = holder.snap?.track;
+		const inQueue = !!cur?.queue;
 		// 单曲（非歌单）只认循环开关
 		if (!inQueue) {
 			if (holder.loop && cur) {
@@ -230,7 +279,7 @@ function ensureAudio(): HTMLAudioElement {
 		playNext(holder.mode === "shuffle" ? "random" : 1);
 	});
 	a.addEventListener("timeupdate", () => {
-		const dur = a.duration && isFinite(a.duration) ? a.duration : 0;
+		const dur = a.duration && Number.isFinite(a.duration) ? a.duration : 0;
 		patch({
 			time: a.currentTime,
 			duration: dur,
@@ -242,12 +291,14 @@ function ensureAudio(): HTMLAudioElement {
 		// 清空 src 时会报空源错误，忽略
 		const cur = a.getAttribute("src");
 		if (!cur) return;
-		const t = holder.snap && holder.snap.track;
+		const t = holder.snap?.track;
 		// 主源挂了（常见于版权曲外链返 HTML），自动切备用源
-		if (t && t.altSrc && cur !== t.altSrc) {
+		if (t?.altSrc && cur !== t.altSrc) {
 			a.src = t.altSrc;
 			a.load();
-			a.play().catch(() => patch({ playing: false, buffering: false, dead: true }));
+			a.play().catch(() =>
+				patch({ playing: false, buffering: false, dead: true }),
+			);
 			return;
 		}
 		patch({ playing: false, buffering: false, progress: 0, dead: true });
@@ -262,7 +313,7 @@ export function playTrack(track: Track) {
 	const cur = holder.snap;
 	const a = ensureAudio();
 	const inQueue = !!track.queue;
-	if (cur && cur.track && cur.track.id === track.id) {
+	if (cur?.track && cur.track.id === track.id) {
 		patch({ inQueue });
 		if (a.paused) {
 			if (!a.getAttribute("src")) {
@@ -270,13 +321,24 @@ export function playTrack(track: Track) {
 				a.load();
 			}
 			patch({ buffering: true, dead: false });
-			a.play().catch(() => patch({ playing: false, buffering: false, dead: true }));
+			a.play().catch(() =>
+				patch({ playing: false, buffering: false, dead: true }),
+			);
 		} else {
 			a.pause();
 		}
 		return;
 	}
-	patch({ track, playing: false, buffering: true, progress: 0, time: 0, duration: 0, dead: false, inQueue });
+	patch({
+		track,
+		playing: false,
+		buffering: true,
+		progress: 0,
+		time: 0,
+		duration: 0,
+		dead: false,
+		inQueue,
+	});
 	a.pause();
 	a.src = track.src || outerUrl(track.id);
 	a.load();
@@ -286,14 +348,14 @@ export function playTrack(track: Track) {
 /** 歌单队列：放完自动下一首 */
 export function setQueue(list: Track[]) {
 	holder.queue = list;
-	const cur = holder.snap && holder.snap.track;
-	patch({ inQueue: !!(cur && cur.queue) });
+	const cur = holder.snap?.track;
+	patch({ inQueue: !!cur?.queue });
 }
 
 export function playNext(step: number | "random" = 1) {
 	const q = holder.queue;
 	if (!q.length) return;
-	const cur = holder.snap && holder.snap.track;
+	const cur = holder.snap?.track;
 	const i = cur ? q.findIndex((t) => t.id === cur.id) : -1;
 	let next: Track | undefined;
 	if (step === "random") {
@@ -329,7 +391,9 @@ export function toggleLoop() {
 export function openSong(id: string) {
 	if (!id) return;
 	const web = songPage(id);
-	const mobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent);
+	const mobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(
+		navigator.userAgent,
+	);
 	if (!mobile) {
 		window.open(web, "_blank", "noopener");
 		return;
@@ -369,7 +433,14 @@ export function stopPlay() {
 		a.removeAttribute("src");
 		a.load();
 	}
-	patch({ track: null, playing: false, buffering: false, progress: 0, dead: false, inQueue: false });
+	patch({
+		track: null,
+		playing: false,
+		buffering: false,
+		progress: 0,
+		dead: false,
+		inQueue: false,
+	});
 }
 
 /* ---------- 右下角迷你播放条（常驻，跨页面） ---------- */
@@ -422,7 +493,6 @@ const MODE_ICON: Record<PlayMode, { body: string; label: string }> = {
 	shuffle: { body: ICON.shuffle, label: "随机播放" },
 };
 
-
 /* ---------- 歌词：和歌单抽屉共用 window.__mcPL.lyrics 缓存，同一首只拉一次 ---------- */
 
 type LyricLine = { t: number; text: string; tr: string };
@@ -431,12 +501,13 @@ type LyricLine = { t: number; text: string; tr: string };
 const TR_TAIL = /^(.*?)\s*[（(]([^（）()]*)[）)]\s*$/;
 function splitTr(raw: string): { text: string; tr: string } {
 	const m = raw.match(TR_TAIL);
-	if (m && m[1].trim() && /[\u3400-\u9fff]/.test(m[2])) return { text: m[1].trim(), tr: m[2].trim() };
+	if (m?.[1].trim() && /[\u3400-\u9fff]/.test(m[2]))
+		return { text: m[1].trim(), tr: m[2].trim() };
 	return { text: raw, tr: "" };
 }
 
-function plStore(): { lyrics: Record<string, LyricLine[]> } {
-	const w = window as any;
+function plStore(): McPlaylistStore {
+	const w = window as McWindow;
 	if (!w.__mcPL) w.__mcPL = { id: "", songs: [], lyrics: {} };
 	if (!w.__mcPL.lyrics) w.__mcPL.lyrics = {};
 	return w.__mcPL;
@@ -457,7 +528,11 @@ function parseLrc(txt: string): LyricLine[] {
 		const text = m[3].trim();
 		if (!text || META.test(text) || /^纯音乐/.test(text)) return;
 		const { text: body, tr } = splitTr(text);
-		out.push({ t: Number(m[1]) * 60 + parseFloat(m[2]), text: body, tr });
+		out.push({
+			t: Number(m[1]) * 60 + Number.parseFloat(m[2]),
+			text: body,
+			tr,
+		});
 	});
 	return out.sort((a, b) => a.t - b.t);
 }
@@ -479,16 +554,18 @@ function lineAt(lines: LyricLine[], time: number) {
 
 function ensureLyrics(id: string) {
 	if (!id || lyrBusy[id]) return;
-	if (plStore().lyrics[id] && plStore().lyrics[id].length) return;
+	if (plStore().lyrics[id]?.length) return;
 	if (Date.now() - (lyrFailAt[id] || 0) < 15000) return;
 	lyrBusy[id] = true;
 	(async () => {
 		for (let i = 0; i < 3; i++) {
 			try {
-				const song = (plStore() as any).songs?.find((s: any) => s.id === id);
+				const song = plStore().songs?.find((s) => s.id === id);
 				const txt = song?.lrc
 					? await (await fetch(song.lrc, { cache: "no-store" })).text()
-					: await metingFetch(`server=netease&type=lrc&id=${encodeURIComponent(id)}`);
+					: await metingFetch(
+							`server=netease&type=lrc&id=${encodeURIComponent(id)}`,
+						);
 				const list = parseLrc(txt);
 				if (list.length) {
 					plStore().lyrics[id] = list;
@@ -508,7 +585,7 @@ function ensureLyrics(id: string) {
 }
 
 function ensureMini(): HTMLElement {
-	if (holder.mini && holder.mini.isConnected) return holder.mini;
+	if (holder.mini?.isConnected) return holder.mini;
 	const el = document.createElement("div");
 	el.id = "mc-mini";
 	// 样式跟着元素走，swup 换页只替换 main/#toc，这里不会被清掉
@@ -524,7 +601,7 @@ function ensureMini(): HTMLElement {
 		<div class="mcx-bar"><span style="width:0%"></span></div>`;
 	el.querySelector(".mcx-toggle")?.addEventListener("click", (e) => {
 		e.stopPropagation();
-		const t = holder.snap && holder.snap.track;
+		const t = holder.snap?.track;
 		if (t) playTrack(t);
 	});
 	el.querySelector(".mcx-mode")?.addEventListener("click", (e) => {
@@ -540,7 +617,7 @@ function ensureMini(): HTMLElement {
 		stopPlay();
 	});
 	const openIt = () => {
-		const t = holder.snap && holder.snap.track;
+		const t = holder.snap?.track;
 		if (t) openSong(t.id);
 	};
 	el.querySelector(".mcx-info")?.addEventListener("click", openIt);
@@ -567,8 +644,13 @@ function paint() {
 	cover.style.backgroundImage = v.track.cover ? `url("${v.track.cover}")` : "";
 	cover.innerHTML = v.track.cover ? "" : svg(ICON.notes, 13);
 
-	(el.querySelector(".mcx-title") as HTMLElement).textContent = v.track.title || "未知曲目";
-	(el.querySelector(".mcx-sub") as HTMLElement).textContent = v.buffering ? "缓冲中…" : v.dead ? "无法播放" : v.track.sub || "";
+	(el.querySelector(".mcx-title") as HTMLElement).textContent =
+		v.track.title || "未知曲目";
+	(el.querySelector(".mcx-sub") as HTMLElement).textContent = v.buffering
+		? "缓冲中…"
+		: v.dead
+			? "无法播放"
+			: v.track.sub || "";
 
 	// 有歌词就把信息区切成「当前句 + 下一句」滚动显示，没歌词才退回歌名歌手
 	if (v.track.id !== lyrTrack) {
@@ -576,7 +658,7 @@ function paint() {
 		lyrIdx = -1;
 	}
 	const lines = plStore().lyrics[v.track.id];
-	if (lines && lines.length) {
+	if (lines?.length) {
 		const i = Math.max(0, lineAt(lines, v.time));
 		if (i !== lyrIdx) {
 			lyrIdx = i;
@@ -597,29 +679,32 @@ function paint() {
 		el.classList.remove("is-lyric");
 		ensureLyrics(v.track.id);
 	}
-	(el.querySelector(".mcx-toggle") as HTMLElement).innerHTML = svg(v.playing ? ICON.pause : ICON.play, 12);
+	(el.querySelector(".mcx-toggle") as HTMLElement).innerHTML = svg(
+		v.playing ? ICON.pause : ICON.play,
+		12,
+	);
 
 	const modeEl = el.querySelector(".mcx-mode") as HTMLElement;
 	const loopOn = !v.inQueue && v.loop;
-	const mode = v.inQueue ? MODE_ICON[v.mode] : { body: ICON.repeat, label: loopOn ? "循环播放：开" : "循环播放：关" };
+	const mode = v.inQueue
+		? MODE_ICON[v.mode]
+		: { body: ICON.repeat, label: loopOn ? "循环播放：开" : "循环播放：关" };
 	modeEl.innerHTML = svg(mode.body, 13);
 	modeEl.title = mode.label;
 	modeEl.setAttribute("aria-label", mode.label);
 	modeEl.classList.toggle("is-active", v.inQueue ? v.mode !== "list" : loopOn);
 
-	(el.querySelector(".mcx-bar span") as HTMLElement).style.width = `${v.progress.toFixed(2)}%`;
+	(el.querySelector(".mcx-bar span") as HTMLElement).style.width =
+		`${v.progress.toFixed(2)}%`;
 }
 
 /** 页面重新进入时把常驻元素接回去（swup 只换 main，正常不会掉，兜个底） */
 export function keepAlive() {
-	if (holder.audio && !holder.audio.isConnected) document.body.appendChild(holder.audio);
-	if (holder.snap && holder.snap.track) paint();
+	if (holder.audio && !holder.audio.isConnected)
+		document.body.appendChild(holder.audio);
+	if (holder.snap?.track) paint();
 	bindMediaActions();
 	syncMedia();
 }
 
 bindMediaActions();
-
-
-
-

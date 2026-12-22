@@ -626,12 +626,12 @@ async function resolveDouban(m: MediaItem, timeoutMs = 5000): Promise<string> {
 		}
 		if (!res.ok) throw new Error(`worker HTTP ${res.status}`);
 		const data = await res.json();
-		if (data && data.precise && data.id) {
+		if (data?.precise && data.id) {
 			rememberDouban(m, data);
 			return doubanLaunchUrl(doubanSubjectUrl(data.id));
 		}
 		doubanMissed.add(doubanKey(m));
-		return (data && data.url) || doubanFallbackUrl(m);
+		return data?.url || doubanFallbackUrl(m);
 	} catch {
 		return doubanFallbackUrl(m);
 	}

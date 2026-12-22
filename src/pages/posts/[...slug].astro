@@ -52,7 +52,9 @@ const jsonLd = {
 		sameAs: ["https://github.com/jacktom12", "https://x.com/funfungogo12"],
 	},
 	datePublished: formatDateToYYYYMMDD(entry.data.published),
-	dateModified: formatDateToYYYYMMDD(entry.data.updated || entry.data.published),
+	dateModified: formatDateToYYYYMMDD(
+		entry.data.updated || entry.data.published,
+	),
 	inLanguage: entry.data.lang
 		? entry.data.lang.replace("_", "-")
 		: siteConfig.lang.replace("_", "-"),
@@ -94,7 +96,11 @@ const relatedPosts = allPosts
 			entry.data.category && p.data.category === entry.data.category ? 1 : 0;
 		return { post: p, score: shared * 2 + sameCategory };
 	})
-	.sort((a, b) => b.score - a.score || +new Date(b.post.data.published) - +new Date(a.post.data.published))
+	.sort(
+		(a, b) =>
+			b.score - a.score ||
+			+new Date(b.post.data.published) - +new Date(a.post.data.published),
+	)
 	.slice(0, 3)
 	.map((x) => x.post);
 ---
