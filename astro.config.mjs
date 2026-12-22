@@ -144,8 +144,8 @@ export default defineConfig({
 					if (d) item.lastmod = d;
 					return item;
 				}
-				// 首页、归档、说说、标记、关于这些列表页内容随每次发布变化
-				if (/^\/(archive|notes|marks|about)?\/?$/.test(url.pathname)) item.lastmod = buildDate;
+				// 首页、归档、说说、标记、关于，以及标签/分类聚合页，内容随每次发布变化
+				if (/^\/(archive|notes|marks|about)\/?$/.test(url.pathname) || /^\/(tags|categories)\//.test(url.pathname)) item.lastmod = buildDate;
 				return item;
 			},
 		}),

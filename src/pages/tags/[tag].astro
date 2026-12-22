@@ -1,0 +1,33 @@
+---
+import type { GetStaticPaths } from "astro";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import PostList from "@components/PostList.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getSortedPosts } from "@utils/content-utils";
+
+export const getStaticPaths = (async () => {
+	const all = await getSortedPosts();
+	const tags = [
+		...new Set(
+			all.flatMap((p) => (p.data.tags ?? []).map((t) => t.trim())).filter(Boolean),
+		),
+	];
+	return tags.map((name) => ({
+		params: { tag: encodeURIComponent(name) },
+		props: { name },
+	}));
+}) satisfies GetStaticPaths;
+
+const all = await getSortedPosts();
+const { name } = Astro.props;
+const posts = all.filter((p) =>
+	(p.data.tags ?? []).some((t) => t.trim() === name),
+);
+const title = `${i18n(I18nKey.tags)}：${name}`;
+const description = `标签「${name}」下的 ${posts.length} 篇文章`;
+---
+
+<MainGridLayout title={title} description={description}>
+	<PostList posts={posts} />
+</MainGridLayout>

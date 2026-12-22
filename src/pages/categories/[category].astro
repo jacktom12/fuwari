@@ -1,0 +1,36 @@
+---
+import type { GetStaticPaths } from "astro";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import PostList from "@components/PostList.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getSortedPosts } from "@utils/content-utils";
+
+export const getStaticPaths = (async () => {
+	const all = await getSortedPosts();
+	const label = i18n(I18nKey.uncategorized);
+	const named = [...new Set(all.map((p) => (p.data.category || "").trim()).filter(Boolean))];
+	// 没有任何文章属于“未分类”时，不生成空的聚合页
+	const categories = all.some((p) => !(p.data.category || "").trim())
+		? [...named, label]
+		: named;
+	return categories.map((name) => ({
+		params: { category: encodeURIComponent(name) },
+		props: { name },
+	}));
+}) satisfies GetStaticPaths;
+
+const all = await getSortedPosts();
+const uncategorizedLabel = i18n(I18nKey.uncategorized);
+const { name } = Astro.props;
+const posts =
+	name === uncategorizedLabel
+		? all.filter((p) => !(p.data.category || "").trim())
+		: all.filter((p) => (p.data.category || "").trim() === name);
+const title = `${i18n(I18nKey.categories)}：${name}`;
+const description = `分类「${name}」下的 ${posts.length} 篇文章`;
+---
+
+<MainGridLayout title={title} description={description}>
+	<PostList posts={posts} />
+</MainGridLayout>

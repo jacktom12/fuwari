@@ -1,9 +1,3 @@
 {
-  "trailingSlash": true,
-  "redirects": [
-    { "source": "/tags", "destination": "/archive/", "permanent": true },
-    { "source": "/tags/", "destination": "/archive/", "permanent": true },
-    { "source": "/tags/:path*", "destination": "/archive/", "permanent": true },
-    { "source": "/tags/:path*/", "destination": "/archive/", "permanent": true }
-  ]
+  "trailingSlash": true
 }

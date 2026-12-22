@@ -3,10 +3,10 @@ import { onMount } from "svelte";
 
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
-import { getPostUrlBySlug } from "../utils/url-utils";
+import { getCategoryUrl, getPostUrlBySlug, getTagUrl } from "../utils/url-utils";
 
-export let tags: string[];
-export let categories: string[];
+export let tags: string[] = [];
+export let categories: string[] = [];
 export let sortedPosts: Post[] = [];
 
 const params = new URLSearchParams(window.location.search);
@@ -19,7 +19,7 @@ interface Post {
 	data: {
 		title: string;
 		tags: string[];
-		category?: string;
+		category?: string | null;
 		published: Date;
 	};
 }
@@ -42,6 +42,19 @@ function formatTag(tagList: string[]) {
 }
 
 onMount(async () => {
+	// 旧版用 /archive/?tag=、?category=、?uncategorized=true 做过滤，
+	// 这些 query 页面和归档主页内容完全一样，会被 Google 判成重复网页。
+	// 现在标签/分类已有独立干净路由，旧 query 链接直接跳过去。
+	if (tags.length > 0 || categories.length > 0 || uncategorized) {
+		const target = tags.length > 0
+			? getTagUrl(tags[0])
+			: categories.length > 0
+				? getCategoryUrl(categories[0])
+				: getCategoryUrl(null);
+		window.location.replace(target);
+		return;
+	}
+
 	let filteredPosts: Post[] = sortedPosts;
 
 	if (tags.length > 0) {
