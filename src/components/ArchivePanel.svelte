@@ -3,7 +3,11 @@ import { onMount } from "svelte";
 
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
-import { getCategoryUrl, getPostUrlBySlug, getTagUrl } from "../utils/url-utils";
+import {
+	getCategoryUrl,
+	getPostUrlBySlug,
+	getTagUrl,
+} from "../utils/url-utils";
 
 export let tags: string[] = [];
 export let categories: string[] = [];
@@ -46,11 +50,12 @@ onMount(async () => {
 	// 这些 query 页面和归档主页内容完全一样，会被 Google 判成重复网页。
 	// 现在标签/分类已有独立干净路由，旧 query 链接直接跳过去。
 	if (tags.length > 0 || categories.length > 0 || uncategorized) {
-		const target = tags.length > 0
-			? getTagUrl(tags[0])
-			: categories.length > 0
-				? getCategoryUrl(categories[0])
-				: getCategoryUrl(null);
+		const target =
+			tags.length > 0
+				? getTagUrl(tags[0])
+				: categories.length > 0
+					? getCategoryUrl(categories[0])
+					: getCategoryUrl(null);
 		window.location.replace(target);
 		return;
 	}

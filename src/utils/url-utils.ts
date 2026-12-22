@@ -25,7 +25,9 @@ export function getTagUrl(tag: string): string {
 export function getCategoryUrl(category: string | null): string {
 	const c = (category || "").trim();
 	if (!c || c.toLowerCase() === i18n(I18nKey.uncategorized).toLowerCase()) {
-		return url(`/categories/${encodeURIComponent(i18n(I18nKey.uncategorized))}/`);
+		return url(
+			`/categories/${encodeURIComponent(i18n(I18nKey.uncategorized))}/`,
+		);
 	}
 	return url(`/categories/${encodeURIComponent(c)}/`);
 }

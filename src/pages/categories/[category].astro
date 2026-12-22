@@ -1,15 +1,17 @@
 ---
-import type { GetStaticPaths } from "astro";
+import PostList from "@components/PostList.astro";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
-import PostList from "@components/PostList.astro";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
 import { getSortedPosts } from "@utils/content-utils";
+import type { GetStaticPaths } from "astro";
 
 export const getStaticPaths = (async () => {
 	const all = await getSortedPosts();
 	const label = i18n(I18nKey.uncategorized);
-	const named = [...new Set(all.map((p) => (p.data.category || "").trim()).filter(Boolean))];
+	const named = [
+		...new Set(all.map((p) => (p.data.category || "").trim()).filter(Boolean)),
+	];
 	// 没有任何文章属于“未分类”时，不生成空的聚合页
 	const categories = all.some((p) => !(p.data.category || "").trim())
 		? [...named, label]
